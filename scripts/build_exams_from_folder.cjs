@@ -798,12 +798,15 @@ async function main() {
   const { newExam: examL12U2_100Q } = require('./build_unit2_100q.cjs');
   const { examL10T1, examL10T2 } = require('./build_lop10_gk1.cjs');
   const { examL10U2T1, examL10U2T2 } = require('./build_lop10_gk1_u2.cjs');
+  const { buildLop11Unit4 } = require('./build_lop11_u4.cjs');
+  const examL11U4 = await buildLop11Unit4();
 
   const allExams = [
     examL12U1,
     examL12U2,
     examL11U1,
     examL11U2,
+    examL11U4,
     examL12Hsg1,
     examL12Hsg2,
     examL12Hsg3,
@@ -907,6 +910,7 @@ async function main() {
   exportAnswerKeyFile(examL12U2, path.join(EXAM_BASE, 'Lop 12', 'On thi giua ki 1', 'Unit 2 - A Multicultural World', 'dap-an'));
   exportAnswerKeyFile(examL11U1, path.join(EXAM_BASE, 'Lop 11', 'On thi giua ki 1', 'Unit 1 - A Long and Healthy Life', 'dap-an'));
   exportAnswerKeyFile(examL11U2, path.join(EXAM_BASE, 'Lop 11', 'On thi giua ki 1', 'Unit 2 - Generation Gap', 'dap-an'));
+  exportAnswerKeyFile(examL11U4, path.join(EXAM_BASE, 'Lop 11', 'On theo unit', 'Unit 4 - ASEAN and Viet Nam', 'dap-an'));
   exportAnswerKeyFile(examL12Hsg1, path.join(EXAM_BASE, 'Lop 12', 'On thi HSG', 'Test 01 - Bo de chuan cau truc', 'dap-an'));
   exportAnswerKeyFile(examL12Hsg2, path.join(EXAM_BASE, 'Lop 12', 'On thi HSG', 'Test 02 - Bo de chuan cau truc', 'dap-an'));
   exportAnswerKeyFile(examL12Hsg3, path.join(EXAM_BASE, 'Lop 12', 'On thi HSG', 'Test 03 - Bo de chuan cau truc', 'dap-an'));
