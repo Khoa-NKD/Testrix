@@ -20,7 +20,7 @@ export default function SubmitConfirmModal({
 }: SubmitConfirmModalProps) {
   if (!isOpen) return null;
 
-  const unansweredCount = totalQuestions - answeredCount;
+  const unansweredCount = Math.max(0, totalQuestions - answeredCount);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">

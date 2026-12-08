@@ -31,12 +31,15 @@ export function isAnswerCorrect(
   question: Question,
   userAnswer: string | null | undefined
 ): boolean {
-  if (!userAnswer || !userAnswer.trim()) {
+  if (!userAnswer || !userAnswer.trim() || !question.correctAnswer) {
     return false;
   }
 
+  const isTextInput =
+    question.type === "text_input" || !question.options || question.options.length === 0;
+
   // Trường hợp câu hỏi tự luận tự gõ
-  if (question.type === "text_input") {
+  if (isTextInput) {
     const userNorm = normalizeSentence(userAnswer);
     const correctNorm = normalizeSentence(question.correctAnswer);
 

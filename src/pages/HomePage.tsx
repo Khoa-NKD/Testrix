@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import React, { useState, useMemo, useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { getAllExams } from "@/data/examRepository";
 import { getLocalAttempts } from "@/lib/local-storage";
 import Navbar from "@/components/common/Navbar";
@@ -32,12 +32,24 @@ const CATEGORIES = [
 ];
 
 export default function HomePage() {
-  const [selectedGrade, setSelectedGrade] = useState<string>("Lớp 12");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedGrade = searchParams.get("grade") || "Lớp 12";
   const [selectedCategory, setSelectedCategory] = useState<string>("Tất cả");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [allAttempts, setAllAttempts] = useState(() => getLocalAttempts());
+
+  useEffect(() => {
+    const syncAttempts = () => setAllAttempts(getLocalAttempts());
+    window.addEventListener("storage", syncAttempts);
+    return () => window.removeEventListener("storage", syncAttempts);
+  }, []);
+
+  const handleSelectGrade = (grade: string) => {
+    setSearchParams({ grade }, { replace: true });
+  };
 
   const exams = useMemo(() => getAllExams(), []);
-  const recentAttempts = useMemo(() => getLocalAttempts().slice(0, 5), []);
+  const recentAttempts = useMemo(() => allAttempts.slice(0, 5), [allAttempts]);
 
   const filteredExams = useMemo(() => {
     return exams.filter((exam) => {
@@ -67,7 +79,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col text-slate-800">
       <Navbar />
-      <GradeTabs activeGrade={selectedGrade} onSelectGrade={setSelectedGrade} />
+      <GradeTabs activeGrade={selectedGrade} onSelectGrade={handleSelectGrade} />
 
       {/* Hero Section with Mrs. Ngoc PR & Official Slogan */}
       <section className="bg-gradient-to-b from-white via-amber-50/30 to-[#f8fafc] border-b border-slate-200/80 py-8 sm:py-12">
@@ -271,9 +283,10 @@ export default function HomePage() {
                 Chuyên đề này đang được Mrs. Ngọc biên soạn và cập nhật thêm trong các buổi học tới.
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setSelectedCategory("Tất cả");
-                  setSelectedGrade("Tất cả");
+                  handleSelectGrade("Tất cả");
                   setSearchQuery("");
                 }}
                 className="py-2 px-4 rounded-xl bg-[#ea580c] text-white font-semibold text-xs shadow-xs hover:bg-[#c2410c] cursor-pointer"
@@ -298,7 +311,7 @@ export default function HomePage() {
                 to="/history"
                 className="text-xs font-bold text-[#ea580c] hover:text-[#c2410c]"
               >
-                Xem tất cả ({recentAttempts.length}) →
+                Xem tất cả ({allAttempts.length}) →
               </Link>
             </div>
 
@@ -320,7 +333,8 @@ export default function HomePage() {
                   </div>
                   <div className="flex items-center gap-3 self-end sm:self-auto">
                     <span className="text-lg font-black text-[#ea580c] px-3 py-1 rounded-lg bg-amber-50 border border-amber-200">
-                      {att.score.toFixed(1)} <span className="text-xs font-normal text-slate-500">/ 10</span>
+                      {Number.isFinite(att.score) ? att.score.toFixed(1) : "0.0"}{" "}
+                      <span className="text-xs font-normal text-slate-500">/ 10</span>
                     </span>
                     <Link
                       to={`/review/${att.id}`}

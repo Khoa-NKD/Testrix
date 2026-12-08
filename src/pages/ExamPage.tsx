@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getExamById } from "@/data/examRepository";
 import { Exam, QuizAttempt, UserAnswerReview } from "@/types/exam";
@@ -38,58 +38,81 @@ export default function ExamPage() {
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState<boolean>(false);
 
   const startTimeRef = useRef<number>(Date.now());
+  const answersRef = useRef<Record<string, string>>({});
+  const flagsRef = useRef<Record<string, boolean>>({});
+  const hasSubmittedRef = useRef<boolean>(false);
 
-  // Load exam and draft from localStorage
+  // Load exam and draft from localStorage, reset transient UI state on exam switch
   useEffect(() => {
-    if (!id) return;
+    hasSubmittedRef.current = false;
+    setIsSubmitted(false);
+    setShowConfirmModal(false);
+    setShowResultModal(false);
+    setAttempt(null);
+    setIsMobileSheetOpen(false);
+    window.scrollTo({ top: 0 });
+
+    if (!id) {
+      setExam(null);
+      return;
+    }
+
     const found = getExamById(id);
     if (found) {
       setExam(found);
       const savedAnswers = loadDraftAnswers(id);
       const savedFlags = loadDraftFlags(id);
+      answersRef.current = savedAnswers;
+      flagsRef.current = savedFlags;
       setAnswers(savedAnswers);
       setFlags(savedFlags);
-      setTimeLeft(found.durationMinutes * 60);
+      setTimeLeft(Math.max(1, found.durationMinutes || 50) * 60);
       startTimeRef.current = Date.now();
     } else {
+      answersRef.current = {};
+      flagsRef.current = {};
+      setAnswers({});
+      setFlags({});
       setExam(null);
     }
   }, [id]);
 
-  // Timer countdown
-  useEffect(() => {
-    if (isSubmitted || !exam) return;
-
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleForceSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [isSubmitted, exam]);
-
   // Select Option handler
   const handleSelectOption = (questionId: string, optionId: string) => {
-    if (isSubmitted || !id || !questionId || questionId === "undefined" || questionId === "null") return;
-    const newAnswers = { ...answers, [questionId]: optionId };
+    if (
+      isSubmitted ||
+      hasSubmittedRef.current ||
+      !id ||
+      !questionId ||
+      questionId === "undefined" ||
+      questionId === "null"
+    ) {
+      return;
+    }
+    const newAnswers = { ...answersRef.current, [questionId]: optionId };
     delete newAnswers["undefined"];
     delete newAnswers["null"];
+    answersRef.current = newAnswers;
     setAnswers(newAnswers);
     saveDraftAnswers(id, newAnswers);
   };
 
   // Toggle Flag handler (Purple flag for questions to review)
   const handleToggleFlag = (questionId: string) => {
-    if (isSubmitted || !id || !questionId || questionId === "undefined" || questionId === "null") return;
-    const newFlags = { ...flags, [questionId]: !flags[questionId] };
+    if (
+      isSubmitted ||
+      hasSubmittedRef.current ||
+      !id ||
+      !questionId ||
+      questionId === "undefined" ||
+      questionId === "null"
+    ) {
+      return;
+    }
+    const newFlags = { ...flagsRef.current, [questionId]: !flagsRef.current[questionId] };
     delete newFlags["undefined"];
     delete newFlags["null"];
+    flagsRef.current = newFlags;
     setFlags(newFlags);
     saveDraftFlags(id, newFlags);
   };
@@ -109,18 +132,22 @@ export default function ExamPage() {
     setIsMobileSheetOpen(false);
   };
 
-  // Calculate & Submit Exam
-  const handleConfirmSubmit = () => {
-    if (!exam || !id) return;
+  // Calculate & Submit Exam (uses refs so auto-submit on timeout always grades latest answers)
+  const handleConfirmSubmit = useCallback(() => {
+    if (!exam || !id || hasSubmittedRef.current) return;
+    hasSubmittedRef.current = true;
     setShowConfirmModal(false);
+    setIsMobileSheetOpen(false);
 
+    const currentAnswers = answersRef.current;
+    const currentFlags = flagsRef.current;
     const timeSpent = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     let correctCount = 0;
     const reviews: UserAnswerReview[] = [];
 
     exam.questions.forEach((q, idx) => {
       const qId = q.id || `${exam.id}-q${q.index !== undefined ? q.index : idx + 1}`;
-      const rawAns = answers[qId];
+      const rawAns = currentAnswers[qId];
       const selected = rawAns && rawAns.trim().length > 0 ? rawAns.trim() : null;
       const isCorrect = isAnswerCorrect(q, selected);
       if (isCorrect) correctCount++;
@@ -139,13 +166,13 @@ export default function ExamPage() {
     });
 
     const totalQ = exam.questions.length;
-    const answeredCount = Object.values(answers).filter((v) => v && v.trim().length > 0).length;
-    const wrongCount = answeredCount - correctCount;
-    const unansweredCount = totalQ - answeredCount;
-    const score = Math.round((correctCount / totalQ) * 10 * 10) / 10;
-    const percentage = Math.round((correctCount / totalQ) * 100);
+    const answeredInExam = reviews.filter((r) => r.selectedOption !== null).length;
+    const wrongCount = Math.max(0, answeredInExam - correctCount);
+    const unansweredCount = Math.max(0, totalQ - answeredInExam);
+    const score = totalQ > 0 ? Math.round((correctCount / totalQ) * 10 * 10) / 10 : 0;
+    const percentage = totalQ > 0 ? Math.round((correctCount / totalQ) * 100) : 0;
 
-    const flaggedIds = Object.keys(flags).filter((k) => flags[k]);
+    const flaggedIds = Object.keys(currentFlags).filter((k) => currentFlags[k]);
 
     const newAttempt: QuizAttempt = {
       id: `attempt_${Date.now()}`,
@@ -158,11 +185,11 @@ export default function ExamPage() {
       timeSpentSeconds: timeSpent,
       totalQuestions: totalQ,
       correctAnswersCount: correctCount,
-      wrongAnswersCount: Math.max(0, wrongCount),
-      unansweredCount: Math.max(0, unansweredCount),
+      wrongAnswersCount: wrongCount,
+      unansweredCount,
       score,
       percentage,
-      answers,
+      answers: { ...currentAnswers },
       flaggedQuestionIds: flaggedIds,
       reviews,
     };
@@ -173,22 +200,40 @@ export default function ExamPage() {
     clearDraftFlags(id);
     setIsSubmitted(true);
     setShowResultModal(true);
-  };
+  }, [exam, id]);
 
-  const handleForceSubmit = () => {
-    handleConfirmSubmit();
-  };
+  // Timer countdown (pure state decrement)
+  useEffect(() => {
+    if (isSubmitted || !exam) return;
+
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isSubmitted, exam]);
+
+  // Trigger auto-submit cleanly outside state updater when timer reaches 0
+  useEffect(() => {
+    if (exam && !isSubmitted && timeLeft === 0) {
+      handleConfirmSubmit();
+    }
+  }, [exam, isSubmitted, timeLeft, handleConfirmSubmit]);
 
   // Retry exam
   const handleRetry = () => {
     if (!id || !exam) return;
     clearDraftAnswers(id);
     clearDraftFlags(id);
+    hasSubmittedRef.current = false;
+    answersRef.current = {};
+    flagsRef.current = {};
     setAnswers({});
     setFlags({});
+    setAttempt(null);
     setIsSubmitted(false);
     setShowResultModal(false);
-    setTimeLeft(exam.durationMinutes * 60);
+    setTimeLeft(Math.max(1, exam.durationMinutes || 50) * 60);
     startTimeRef.current = Date.now();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -215,8 +260,15 @@ export default function ExamPage() {
     );
   }
 
-  const answeredCount = Object.values(answers).filter((v) => v && v.trim().length > 0).length;
-  const flaggedCount = Object.keys(flags).filter((k) => flags[k]).length;
+  const answeredCount = exam.questions.filter((q, idx) => {
+    const qId = q.id || `${exam.id}-q${q.index !== undefined ? q.index : idx + 1}`;
+    const val = answers[qId];
+    return typeof val === "string" && val.trim().length > 0;
+  }).length;
+  const flaggedCount = exam.questions.filter((q, idx) => {
+    const qId = q.id || `${exam.id}-q${q.index !== undefined ? q.index : idx + 1}`;
+    return flags[qId] === true;
+  }).length;
   const resolvedSections = resolveExamSections(exam);
 
   return (
@@ -230,7 +282,7 @@ export default function ExamPage() {
         subject={exam.subject}
         grade={exam.grade}
         durationMinutes={exam.durationMinutes}
-        totalQuestions={exam.totalQuestions}
+        totalQuestions={exam.questions.length}
       />
 
       {/* Main Split Layout: Left Exam Paper | Right Floating Sticky Answer Sheet */}
@@ -365,7 +417,7 @@ export default function ExamPage() {
       {/* Modals */}
       <SubmitConfirmModal
         isOpen={showConfirmModal}
-        totalQuestions={exam.totalQuestions}
+        totalQuestions={exam.questions.length}
         answeredCount={answeredCount}
         flaggedCount={flaggedCount}
         onCancel={() => setShowConfirmModal(false)}

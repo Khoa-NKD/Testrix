@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { getLocalAttempts } from "@/lib/local-storage";
+import { getLocalAttempts, clearLocalAttempts } from "@/lib/local-storage";
 import { QuizAttempt } from "@/types/exam";
 import Navbar from "@/components/common/Navbar";
 import GradeTabs from "@/components/common/GradeTabs";
@@ -36,7 +36,7 @@ export default function HistoryPage() {
 
   const handleClearHistory = () => {
     if (window.confirm("Bạn có chắc chắn muốn xóa toàn bộ lịch sử làm bài trên thiết bị này?")) {
-      localStorage.removeItem("testrix_local_attempts");
+      clearLocalAttempts();
       setAttempts([]);
     }
   };
@@ -137,7 +137,7 @@ export default function HistoryPage() {
                 <div className="flex items-center gap-4 self-end sm:self-auto shrink-0">
                   <div className="text-right">
                     <span className="text-2xl sm:text-3xl font-black text-[#ea580c] block">
-                      {att.score.toFixed(1)}
+                      {Number.isFinite(att.score) ? att.score.toFixed(1) : "0.0"}
                     </span>
                     <span className="text-[10px] text-slate-400 block -mt-1">Thang 10</span>
                   </div>
