@@ -42,9 +42,10 @@ export function resolveExamSections(exam: Exam): ResolvedSection[] {
   // Case 1: Exam has explicit sections defined
   if (exam.sections && exam.sections.length > 0) {
     exam.sections.forEach((sec) => {
-      // Find all questions belonging to this section
+      // Find all unclaimed questions belonging to this section (prioritize explicit sectionId)
       const secQuestions = allQuestions.filter((q) => {
-        if (q.sectionId && q.sectionId === sec.id) return true;
+        if (claimedQuestionIds.has(q.id)) return false;
+        if (q.sectionId) return q.sectionId === sec.id;
         if (sec.questionIndices && sec.questionIndices.includes(q.index)) return true;
         return false;
       });
@@ -115,8 +116,8 @@ export function resolveExamSections(exam: Exam): ResolvedSection[] {
     return resolved;
   }
 
-  // If > 10 questions, group into logical blocks of 10 or 15 questions
-  const chunkSize = allQuestions.length > 30 ? 10 : 10;
+  // If > 10 questions, group into logical blocks of 10 questions
+  const chunkSize = 10;
   const romanNumerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
   for (let i = 0; i < allQuestions.length; i += chunkSize) {

@@ -102,7 +102,7 @@ export default function ReviewPage() {
             <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 text-center shrink-0">
               <span className="text-xs font-semibold text-slate-500 block">Điểm số</span>
               <span className="text-4xl sm:text-5xl font-black text-[#ea580c] block mt-0.5">
-                {attempt.score.toFixed(1)}
+                {Number.isFinite(attempt.score) ? attempt.score.toFixed(1) : "0.0"}
               </span>
               <span className="text-[10px] text-slate-500 block">Thang điểm 10</span>
             </div>

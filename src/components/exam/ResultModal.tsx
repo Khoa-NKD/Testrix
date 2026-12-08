@@ -71,7 +71,7 @@ export default function ResultModal({ attempt, isOpen, onClose, onRetry }: Resul
                 Điểm số (Thang 10)
               </span>
               <span className="text-4xl sm:text-5xl font-black text-[#ea580c] tracking-tight block mt-1">
-                {attempt.score.toFixed(1)}
+                {Number.isFinite(attempt.score) ? attempt.score.toFixed(1) : "0.0"}
               </span>
               <span className="text-xs text-slate-500 font-medium">Đạt {attempt.percentage}%</span>
             </div>

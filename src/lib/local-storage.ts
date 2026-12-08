@@ -93,13 +93,20 @@ export function clearDraftFlags(examId: string): void {
 // Lưu lịch sử bài thi đã nộp
 export function saveLocalAttempt(attempt: QuizAttempt): void {
   if (typeof window === "undefined") return;
-  try {
-    const existing = getLocalAttempts();
-    const updated = [attempt, ...existing.filter((a) => a.id !== attempt.id)];
-    localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(updated.slice(0, 50))); // Tối đa 50 bài thi
-    window.dispatchEvent(new Event("storage"));
-  } catch (err) {
-    console.error("Lỗi lưu kết quả bài thi vào LocalStorage:", err);
+  const existing = getLocalAttempts();
+  const updated = [attempt, ...existing.filter((a) => a.id !== attempt.id)];
+  const limits = [50, 20, 10, 5, 1];
+
+  for (const limit of limits) {
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(updated.slice(0, limit)));
+      window.dispatchEvent(new Event("storage"));
+      return;
+    } catch (err) {
+      if (limit === 1) {
+        console.error("Lỗi lưu kết quả bài thi vào LocalStorage:", err);
+      }
+    }
   }
 }
 
@@ -107,9 +114,29 @@ export function getLocalAttempts(): QuizAttempt[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(ATTEMPTS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is QuizAttempt =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as QuizAttempt).id === "string" &&
+        typeof (item as QuizAttempt).examId === "string" &&
+        Array.isArray((item as QuizAttempt).reviews)
+    );
   } catch {
     return [];
+  }
+}
+
+export function clearLocalAttempts(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(ATTEMPTS_KEY);
+    window.dispatchEvent(new Event("storage"));
+  } catch (err) {
+    console.error("Lỗi xóa lịch sử bài thi:", err);
   }
 }
 

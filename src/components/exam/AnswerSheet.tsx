@@ -17,6 +17,14 @@ interface AnswerSheetProps {
   isSubmitted?: boolean;
 }
 
+function getQuestionKey(q: Question, idx?: number): string {
+  return q.id || `q-${q.index !== undefined ? q.index : idx}`;
+}
+
+function isQuestionAnswered(value: string | undefined | null): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 export default function AnswerSheet({
   questions,
   sections,
@@ -29,15 +37,16 @@ export default function AnswerSheet({
   isSubmitted = false,
 }: AnswerSheetProps) {
   const totalCount = questions.length;
-  const answeredCount = Object.keys(answers).filter(
-    (k) => answers[k] !== undefined && answers[k] !== null && answers[k].trim().length > 0
+  const answeredCount = questions.filter((q, idx) =>
+    isQuestionAnswered(answers[getQuestionKey(q, idx)])
   ).length;
 
-  // Format time as HH:MM:SS or MM:SS
+  // Format time as HH:MM:SS
   const formatTime = (seconds: number) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
+    const safeSeconds = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(safeSeconds / 3600);
+    const m = Math.floor((safeSeconds % 3600) / 60);
+    const s = safeSeconds % 60;
     const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
     return `${pad(h)}:${pad(m)}:${pad(s)}`;
   };
@@ -46,11 +55,11 @@ export default function AnswerSheet({
 
   // Helper to render a question circle button
   const renderQuestionCircle = (q: Question, idx?: number) => {
-    const qKey = q.id || `q-${q.index !== undefined ? q.index : idx}`;
-    const originalIndex = questions.findIndex((item) => (item.id || `q-${item.index}`) === qKey);
+    const qKey = getQuestionKey(q, idx);
+    const originalIndex = questions.findIndex((item, i) => getQuestionKey(item, i) === qKey);
     const resolvedIndex = originalIndex >= 0 ? originalIndex : (idx ?? 0);
     const qNum = q.index !== undefined ? q.index : resolvedIndex + 1;
-    const isAnswered = answers[qKey] !== undefined && answers[qKey] !== null && answers[qKey].trim().length > 0;
+    const isAnswered = isQuestionAnswered(answers[qKey]);
     const isFlagged = flags[qKey] === true;
 
     // Result states if submitted
@@ -122,16 +131,21 @@ export default function AnswerSheet({
         {sections && sections.length > 0 ? (
           <div>
             {sections.map((sec, secIdx) => {
-              const secQuestions = questions.filter(
-                (q) =>
-                  (q.sectionId && q.sectionId === sec.id) ||
-                  (sec.questionIndices && sec.questionIndices.includes(q.index))
-              );
+              const secQuestions = questions.filter((q) => {
+                if (q.sectionId) {
+                  return (
+                    q.sectionId === sec.id ||
+                    (sec.id === "sec-unclaimed" &&
+                      Boolean(sec.questionIndices && sec.questionIndices.includes(q.index)))
+                  );
+                }
+                return Boolean(sec.questionIndices && sec.questionIndices.includes(q.index));
+              });
 
               if (secQuestions.length === 0) return null;
 
-              const answeredInSec = secQuestions.filter(
-                (q) => answers[q.id] !== undefined && answers[q.id] !== null
+              const answeredInSec = secQuestions.filter((q, idx) =>
+                isQuestionAnswered(answers[getQuestionKey(q, idx)])
               ).length;
               const isAllDone = answeredInSec === secQuestions.length && secQuestions.length > 0;
 
